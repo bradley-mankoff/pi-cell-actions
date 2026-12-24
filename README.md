@@ -1,3 +1,5 @@
+Maintained by bradley-mankoff; written by EJX537 (https://github.com/EJX537/pi-cell-actions, MIT, archived).
+
 # pi cell actions
 
 A dump of one extension from my personal [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
