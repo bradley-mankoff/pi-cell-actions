@@ -1,0 +1,11 @@
+{
+	"name": "pi-cell-actions",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --preserve-symlinks --experimental-transform-types tests/fullscreen-drag.test.ts"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "1.11.0"
+	}
+}
