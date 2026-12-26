@@ -18,11 +18,11 @@ import { type Component, MouseRegion, sliceByColumn, stripTerminalSequences, vis
 import { sameLine } from "./source-text.ts";
 import {
 	type ContainerInternals,
+	type EagerChildLines,
 	type LayoutBoxInternals,
 	patch,
 	type SelectionBounds,
 	type SelectionInternals,
-	type SplitChildLines,
 	selectionTargets,
 } from "../lib/pi-patcher/index.ts";
 
@@ -187,7 +187,7 @@ function sourcedAt(root: Component, lines: readonly string[], row: number): { fo
 			visit();
 			continue;
 		}
-		const record = renderRecord(component);
+		const record = childLinesOf(component);
 		// A container that decorates its children's lines (padding, a frame) can't be walked into.
 		if (!record || record.lines.length !== rendered.length || !sameLine(rendered[line] ?? "", record.lines[line] ?? "")) return at();
 		let top = 0;
@@ -204,8 +204,8 @@ function sourcedAt(root: Component, lines: readonly string[], row: number): { fo
 	}
 }
 
-/** pi 1.11 keeps `entries` and joins them on demand; pi up to 1.10 keeps `parts` and `lines`. */
-function renderRecord(component: Component): SplitChildLines | undefined {
+/** A container's record of its last render, in the shape pi up to 1.10 keeps, whichever pi is running. */
+function childLinesOf(component: Component): EagerChildLines | undefined {
 	const record = (component as Partial<ContainerInternals>).childLines;
 	if (!record) return undefined;
 	if ("lines" in record) return record;

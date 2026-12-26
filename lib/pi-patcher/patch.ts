@@ -56,7 +56,6 @@ type AnyLayer = Layer<unknown, unknown[], unknown>;
 type AnyTarget = Target<any, any, any>;
 
 interface Slot {
-	readonly id: string;
 	readonly host: object;
 	readonly key: PropertyKey;
 	readonly accessor?: "get";
@@ -129,7 +128,6 @@ function install(target: AnyTarget): Slot | undefined {
 	const descriptor = Object.getOwnPropertyDescriptor(host, target.key);
 	const ownFn = target.accessor === "get" ? descriptor?.get : descriptor?.value;
 	const slot: Slot = {
-		id: target.id,
 		host,
 		key: target.key,
 		accessor: target.accessor,

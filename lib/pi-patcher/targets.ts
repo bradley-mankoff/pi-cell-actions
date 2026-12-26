@@ -196,24 +196,24 @@ export interface LayoutBoxInternals {
 
 /**
  * A `Container`'s private record of its last render: each child and the lines it gave. The
- * container's own output is `lines`, the parts joined in order. `cell-actions.selection-source`
- * walks it to find the component behind a content row.
+ * container's own output is those lines joined in order. `cell-actions.selection-source` walks it
+ * to find the component behind a content row.
  */
 export interface ContainerInternals {
-	childLines?: SplitChildLines | JoinedChildLines;
+	childLines?: EagerChildLines | LazyChildLines;
 }
 
-/** The record up to pi 1.10: each child and the lines it gave, and those lines joined. */
-export interface SplitChildLines {
+/** The record up to pi 1.10: each child's lines and the joined `lines` are both kept at render. */
+export interface EagerChildLines {
 	children: readonly Component[];
 	parts: readonly (readonly string[])[];
 	lines: readonly string[];
 }
 
 /** The record from pi 1.11 on: a nested plain container's output stays a record of its own until joined. */
-export interface JoinedChildLines {
+export interface LazyChildLines {
 	children: readonly Component[];
-	entries: readonly ({ kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: JoinedChildLines })[];
+	entries: readonly ({ kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: LazyChildLines })[];
 	joinLines(): readonly string[];
 }
 

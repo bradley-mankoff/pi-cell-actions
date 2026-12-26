@@ -6,7 +6,7 @@
  * `getActiveSelectionText`. Six drags check that text the screen wrapped —
  * a paragraph, a list item, a code line, one table cell, two cells, and a
  * drag from a paragraph through a table — copies with no line break at a
- * wrap. The last two tests break the record of drawn lines on purpose:
+ * wrap. The remaining tests break the record of drawn lines on purpose:
  * highlighting and copying then give exactly one pi notification, write no
  * warning to the console, and pi's own copy still works; a reload does not
  * repeat the notification. They run last because a layer that fails is
@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -81,7 +81,7 @@ const first = fakePi();
 extension(first.api);
 startSession(first.handlers, "startup");
 
-// The stand-in terminal from the working drag script this test adapts.
+// A stand-in terminal: it keeps pi's input handler and swallows every write.
 let input: (data: string) => void;
 const base: Record<string, unknown> = {
 	columns: 60,
@@ -215,16 +215,28 @@ async function highlightAndCopy(): Promise<string> {
 	return copy;
 }
 
-test("a broken record of drawn lines gives one notification, no console warning, and pi's own copy", async () => {
-	breakRecord();
-	const drawnCopy = await highlightAndCopy();
-	assert.match(drawnCopy, /one row on this narrow screen\./, "pi's own copy still works from the drawn rows");
-	assert.equal(notifications.length, 1, "highlighting and copying give exactly one notification");
-	assert.match(notifications[0].message, /^Copying wrapped lines whole is off:/, "the notification names the copying failure");
-	assert.deepEqual(warnings, [], "no warning is written to the console");
+describe("with a broken record of drawn lines", () => {
+	let copy: string;
+	before(async () => {
+		breakRecord();
+		copy = await highlightAndCopy();
+	});
+
+	test("highlighting and copying give one notification that names the copying failure", () => {
+		assert.equal(notifications.length, 1);
+		assert.match(notifications[0].message, /^Copying wrapped lines whole is off:/);
+	});
+
+	test("no warning is written to the console", () => {
+		assert.deepEqual(warnings, []);
+	});
+
+	test("pi's own copy still works from the drawn rows", () => {
+		assert.match(copy, /one row on this narrow screen\./);
+	});
 });
 
-// Follows the test above: it needs that session's notification already shown.
+// Follows the suite above: it needs that session's notification already shown.
 test("a reload does not repeat the notification", async () => {
 	const reloaded = fakePi();
 	extension(reloaded.api);
