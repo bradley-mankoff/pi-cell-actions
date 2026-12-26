@@ -200,7 +200,21 @@ export interface LayoutBoxInternals {
  * walks it to find the component behind a content row.
  */
 export interface ContainerInternals {
-	childLines?: { children: readonly Component[]; parts: readonly (readonly string[])[]; lines: readonly string[] };
+	childLines?: SplitChildLines | JoinedChildLines;
+}
+
+/** The record up to pi 1.10: each child and the lines it gave, and those lines joined. */
+export interface SplitChildLines {
+	children: readonly Component[];
+	parts: readonly (readonly string[])[];
+	lines: readonly string[];
+}
+
+/** The record from pi 1.11 on: a nested plain container's output stays a record of its own until joined. */
+export interface JoinedChildLines {
+	children: readonly Component[];
+	entries: readonly ({ kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: JoinedChildLines })[];
+	joinLines(): readonly string[];
 }
 
 /** The private `TuiAltScreen` selection state that `cell-actions` selection layers read. */

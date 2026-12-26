@@ -38,7 +38,7 @@ import { CodeBlock, installCodeBlockSplit } from "./code-blocks.ts";
 import { ActionStrip } from "../lib/custom-tui/action-strip.ts";
 import { registerRun } from "./run.ts";
 import { copyMarkdown, logicalLineUnit, logicalText } from "./markdown-source.ts";
-import { installSelectionSource, noteDecorated, registerColumnsSource, registerSelectionSource } from "./selection-source.ts";
+import { installSelectionSource, noteDecorated, registerColumnsSource, registerSelectionSource, resetCopyFailureNotice } from "./selection-source.ts";
 import { setSettingsCwd } from "./settings.ts";
 import { copyRows, layRows, placeByText } from "./source-text.ts";
 import { installTableSelection } from "./table-selection.ts";
@@ -230,14 +230,16 @@ export default function (pi: ExtensionAPI) {
 		const place = places[line];
 		return place ? { first: place.col, end: Math.max(place.col, visibleWidth(rendered[line] ?? "")) } : { first: 0, end: 0 };
 	});
-	installSelectionSource();
+	installSelectionSource((message) => state.ui?.notify(message, "warning"));
 
 	// `state` is module-wide, but in-process sessions without a UI (pi-subagents' children) load
 	// this extension too; their start and shutdown must leave the UI session's state alone.
-	pi.on("session_start", (_event, ctx) => {
+	pi.on("session_start", (event, ctx) => {
 		if (!ctx.hasUI) return;
 		state.ui = ctx.ui;
 		setSettingsCwd(ctx.cwd);
+		// One copying-failure notification per session; a reload is the same session.
+		if (event.reason !== "reload") resetCopyFailureNotice();
 	});
 	pi.on("session_shutdown", (_event, ctx) => {
 		if (!ctx.hasUI) return;
