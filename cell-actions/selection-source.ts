@@ -18,6 +18,7 @@ import { type Component, MouseRegion, sliceByColumn, stripTerminalSequences, vis
 import { sameLine } from "./source-text.ts";
 import {
 	type ContainerInternals,
+	type EagerChildLines,
 	type LayoutBoxInternals,
 	patch,
 	type SelectionBounds,
@@ -186,7 +187,7 @@ function sourcedAt(root: Component, lines: readonly string[], row: number): { fo
 			visit();
 			continue;
 		}
-		const record = (component as Partial<ContainerInternals>).childLines;
+		const record = childLinesOf(component);
 		// A container that decorates its children's lines (padding, a frame) can't be walked into.
 		if (!record || record.lines.length !== rendered.length || !sameLine(rendered[line] ?? "", record.lines[line] ?? "")) return at();
 		let top = 0;
@@ -201,6 +202,15 @@ function sourcedAt(root: Component, lines: readonly string[], row: number): { fo
 		line -= top;
 		visit();
 	}
+}
+
+/** A container's record of its last render, in the shape pi up to 1.10 keeps, whichever pi is running. */
+function childLinesOf(component: Component): EagerChildLines | undefined {
+	const record = (component as Partial<ContainerInternals>).childLines;
+	if (!record) return undefined;
+	if ("lines" in record) return record;
+	const parts = record.entries.map((entry) => (entry.kind === "lines" ? entry.lines : entry.childLines.joinLines()));
+	return { children: record.children, parts, lines: record.joinLines() };
 }
 
 function findScrollBox(box: LayoutBoxInternals, scrollView: object): LayoutBoxInternals | undefined {
@@ -260,7 +270,54 @@ function contentColumns(screen: SelectionInternals, bounds: SelectionBounds, row
 	return sourcedAt(document, lines, row).columns;
 }
 
-export function installSelectionSource(): void {
+/** Shown once per session when a layer that copies wrapped lines whole fails and is dropped. */
+const COPY_FAILURE_MESSAGE =
+	"Copying wrapped lines whole is off: pi changed something the cell-actions add-on reads. Copies will have a line break at each wrap.";
+
+interface CopyFailureNotice {
+	/** The one notification has been shown, or queued, this session. */
+	notified: boolean;
+	/** How to show a notification, set at install from the session's UI. */
+	notify: ((message: string) => void) | undefined;
+}
+
+const COPY_FAILURE = Symbol.for("pi-cell-actions/copy-failure-notice");
+
+/** On globalThis so a `/reload`, which re-evaluates this module, does not repeat the notice. */
+function copyFailureNotice(): CopyFailureNotice {
+	return ((globalThis as typeof globalThis & { [COPY_FAILURE]?: CopyFailureNotice })[COPY_FAILURE] ??= {
+		notified: false,
+		notify: undefined,
+	});
+}
+
+/**
+ * Allow the one notification again. The caller invokes this at a session start that is not a
+ * reload, so each session can show it once and a reload within a session cannot show it twice.
+ */
+export function resetCopyFailureNotice(): void {
+	copyFailureNotice().notified = false;
+}
+
+/**
+ * A copying layer threw and was dropped. Shows the one notification after the current draw:
+ * the highlight layer fails while pi is drawing, and a notice must not land mid-frame.
+ */
+function reportCopyFailure(): void {
+	const notice = copyFailureNotice();
+	if (notice.notified) return;
+	notice.notified = true;
+	queueMicrotask(() => {
+		try {
+			notice.notify?.(COPY_FAILURE_MESSAGE);
+		} catch {
+			// Reporting a failure must never take pi down with it.
+		}
+	});
+}
+
+export function installSelectionSource(notify: (message: string) => void): void {
+	copyFailureNotice().notify = notify;
 	// Both pi's highlight and its copy take their columns from here, so a selection neither shows
 	// nor copies a component's margins and chrome. pi passes
 	// screen coordinates when it draws and content coordinates when it copies. The shift between
@@ -269,6 +326,7 @@ export function installSelectionSource(): void {
 	patch(selectionTargets.getSelectionColumns, {
 		owner: OWNER,
 		order: -ORDER,
+		onError: reportCopyFailure,
 		around(next, line, row, selection, minColumn = 0, maxColumn = visibleWidth(line)) {
 			const bounds = this.getSelectionBounds();
 			const columns = bounds && contentColumns(this, bounds, row - (selection.start.row - bounds.start.row));
@@ -280,6 +338,7 @@ export function installSelectionSource(): void {
 	patch(selectionTargets.getActiveSelectionText, {
 		owner: OWNER,
 		order: ORDER,
+		onError: reportCopyFailure,
 		around(next) {
 			const bounds = this.getSelectionBounds();
 			return (bounds && sourceSelection(this, bounds)) ?? next();

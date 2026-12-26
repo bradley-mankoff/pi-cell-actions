@@ -13,7 +13,7 @@
 
 /** A pi method (or getter) that layers can wrap. Declare targets in `targets.ts`. */
 export interface Target<This = unknown, Args extends unknown[] = unknown[], R = unknown> {
-	/** Stable name, used in reports. */
+	/** Stable name of the pi method. */
 	readonly id: string;
 	/** The object holding the method, or undefined when pi no longer has it. */
 	readonly host: () => object | undefined;
@@ -36,7 +36,7 @@ export interface Layer<This = unknown, Args extends unknown[] = unknown[], R = u
 	 * `next` synchronous: a rejected promise is not caught, so it would skip pi's method.
 	 */
 	readonly around: (this: This, next: (...args: Args) => R, ...args: Args) => R;
-	/** Called once when a throw from `around` drops this layer. Defaults to `console.warn`. */
+	/** Called once when a throw from `around` drops this layer. Without it the layer is dropped silently. */
 	readonly onError?: (error: unknown) => void;
 }
 
@@ -56,7 +56,6 @@ type AnyLayer = Layer<unknown, unknown[], unknown>;
 type AnyTarget = Target<any, any, any>;
 
 interface Slot {
-	readonly id: string;
 	readonly host: object;
 	readonly key: PropertyKey;
 	readonly accessor?: "get";
@@ -129,7 +128,6 @@ function install(target: AnyTarget): Slot | undefined {
 	const descriptor = Object.getOwnPropertyDescriptor(host, target.key);
 	const ownFn = target.accessor === "get" ? descriptor?.get : descriptor?.value;
 	const slot: Slot = {
-		id: target.id,
 		host,
 		key: target.key,
 		accessor: target.accessor,
@@ -200,17 +198,11 @@ function run(slot: Slot, chain: readonly AnyLayer[], index: number, self: unknow
 		// A throw from further down is not this layer's fault.
 		if (innerThrew) throw error;
 		drop(slot, layer);
-		report(slot, layer, error);
+		// Never write to the console here: the throw can happen while pi's screen is up,
+		// where a warning would draw over the input box. A layer that wants to tell the
+		// person says so through `onError`; every other layer is dropped silently.
+		layer.onError?.(error);
 		// The rest of the chain already ran: running it again would repeat its effects.
 		return reached ? result : run(slot, chain, index + 1, self, args);
 	}
-}
-
-function report(slot: Slot, layer: AnyLayer, error: unknown): void {
-	if (layer.onError) {
-		layer.onError(error);
-		return;
-	}
-	const reason = error instanceof Error ? error.message : String(error);
-	console.warn(`[pi-patch] ${layer.owner} disabled on ${slot.id}: ${reason}`);
 }
